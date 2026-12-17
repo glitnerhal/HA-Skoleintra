@@ -13,7 +13,15 @@ from aiohttp import ClientError, ClientSession
 from bs4 import BeautifulSoup, Tag
 
 from .const import HOST_SUFFIX
-from .models import Child, Conversation, Homework, Message, PlanLink, WeekPlan
+from .models import (
+    Child,
+    Conversation,
+    Homework,
+    Message,
+    Notice,
+    PlanLink,
+    WeekPlan,
+)
 from .parser import (
     PageFormatError,
     find_diary_id,
@@ -21,6 +29,7 @@ from .parser import (
     parse_conversations,
     parse_homework,
     parse_message,
+    parse_notices,
     parse_plan_links,
     parse_week_plan,
 )
@@ -197,6 +206,11 @@ class SkoleintraClient:
             if (message := parse_message(item, today)) is not None:
                 result.append(message)
         return result
+
+    async def notices(self, child: Child, today: date) -> list[Notice]:
+        """Hent opslagstavlen."""
+        html, _ = await self._get(f"/parent/{child.id}/{child.slug}/news/pins")
+        return parse_notices(html, today)
 
     async def homework(self, child: Child) -> list[Homework]:
         """Hent lektier."""

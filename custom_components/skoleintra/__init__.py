@@ -1,4 +1,4 @@
-"""Skoleintra: beskeder, lektier og ugeplaner fra ForældreIntra."""
+"""Skoleintra: beskeder, opslag, lektier og ugeplaner fra ForældreIntra."""
 
 from __future__ import annotations
 
@@ -44,12 +44,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: SkoleintraEntry) -> bool
     coordinator.account_device_id = account_device.id
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     # Tilføjes efter sensorerne, så teksten er klar, når hændelsen kommer.
-    entry.async_on_unload(coordinator.async_add_listener(coordinator.fire_new_messages))
+    entry.async_on_unload(coordinator.async_add_listener(coordinator.fire_events))
 
     @callback
     def ready(_: datetime) -> None:
         coordinator.ready = True
-        coordinator.fire_new_messages()
+        coordinator.fire_events()
 
     @callback
     def started(_: HomeAssistant) -> None:

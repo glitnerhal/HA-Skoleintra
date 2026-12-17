@@ -52,6 +52,29 @@ class InboxMessage:
 
 
 @dataclass(frozen=True, slots=True)
+class Notice:
+    """Et opslag på opslagstavlen."""
+
+    id: str
+    title: str
+    text: str
+    author: str
+    recipients: str
+    sent: datetime | None
+    updated: datetime | None
+    expires: date | None
+    attachments: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class BoardNotice:
+    """Et opslag og de børn, det gælder."""
+
+    notice: Notice
+    children: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class Homework:
     """Én lektie."""
 
@@ -89,6 +112,7 @@ class SchoolData:
     """Alt, hvad der er hentet for kontoen."""
 
     messages: list[InboxMessage] = field(default_factory=list)
+    notices: list[BoardNotice] = field(default_factory=list)
     homework: dict[str, list[Homework]] = field(default_factory=dict)
     plans: dict[str, list[WeekPlan]] = field(default_factory=dict)
     errors: dict[str, str] = field(default_factory=dict)

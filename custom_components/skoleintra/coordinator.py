@@ -20,14 +20,24 @@ from .const import (
     DAY_START_HOUR,
     DOMAIN,
     EVENT_NEW_MESSAGE,
+    EVENT_NEW_NOTICE,
     HOMEWORK_PAST_DAYS,
     ISSUE_CONTACTS,
     MAX_CONVERSATIONS,
     MAX_MESSAGES,
+    MAX_NOTICES,
     MESSAGE_DAYS,
     UPDATE_INTERVAL,
 )
-from .models import Child, Homework, InboxMessage, Message, SchoolData
+from .models import (
+    BoardNotice,
+    Child,
+    Homework,
+    InboxMessage,
+    Message,
+    Notice,
+    SchoolData,
+)
 from .parser import PageFormatError
 
 _LOGGER = logging.getLogger(__name__)
@@ -47,7 +57,7 @@ def next_interval(now: datetime) -> timedelta:
 
 
 class SkoleintraCoordinator(DataUpdateCoordinator[SchoolData]):
-    """Henter beskeder, lektier og ugeplaner."""
+    """Henter beskeder, opslag, lektier og ugeplaner."""
 
     config_entry: SkoleintraEntry
 
@@ -73,9 +83,11 @@ class SkoleintraCoordinator(DataUpdateCoordinator[SchoolData]):
             hass, 1, f"{DOMAIN}.{entry.entry_id}", private=True
         )
         self._seen: list[str] | None = None
+        self._seen_notices: list[str] | None = None
         self._done: dict[str, str] = {}
         self._cache: dict[str, list[Message]] = {}
         self._new: list[InboxMessage] = []
+        self._new_notices: list[BoardNotice] = []
         # Sættes i async_setup_entry, før entiteterne oprettes.
         self.account_device_id = ""
         # Automationer lytter først lidt efter, at Home Assistant er startet.
@@ -84,10 +96,15 @@ class SkoleintraCoordinator(DataUpdateCoordinator[SchoolData]):
     async def _async_setup(self) -> None:
         stored = await self._store.async_load() or {}
         self._seen = stored.get("seen")
+        self._seen_notices = stored.get("seen_notices")
         self._done = stored.get("done", {})
 
     def _stored(self) -> dict:
-        return {"seen": self._seen, "done": self._done}
+        return {
+            "seen": self._seen,
+            "seen_notices": self._seen_notices,
+            "done": self._done,
+        }
 
     @callback
     def _save(self) -> None:
@@ -117,6 +134,7 @@ class SkoleintraCoordinator(DataUpdateCoordinator[SchoolData]):
         old = self.data or SchoolData()
         data = SchoolData(
             messages=old.messages,
+            notices=old.notices,
             homework=dict(old.homework),
             plans=dict(old.plans),
             last_success=old.last_success,
@@ -124,6 +142,7 @@ class SkoleintraCoordinator(DataUpdateCoordinator[SchoolData]):
         succeeded = False
         for name, step in (
             ("Beskeder", self._update_messages),
+            ("Opslag", self._update_notices),
             ("Lektier", self._update_homework),
             ("Ugeplaner", self._update_plans),
         ):
@@ -214,6 +233,34 @@ class SkoleintraCoordinator(DataUpdateCoordinator[SchoolData]):
             self._seen = merged
             self._save()
 
+    async def _update_notices(self, data: SchoolData, now: datetime) -> None:
+        # Samme opslag har samme id hos alle børn, det gælder.
+        found: dict[str, tuple[Notice, set[str]]] = {}
+        for child in self.children:
+            for notice in await self.client.notices(child, now.date()):
+                found.setdefault(notice.id, (notice, set()))[1].add(child.name)
+        notices = [
+            BoardNotice(notice, tuple(sorted(names)))
+            for notice, names in found.values()
+        ]
+        notices.sort(key=lambda item: item.notice.sent or datetime.max, reverse=True)
+        data.notices = notices[:MAX_NOTICES]
+
+        # Første gang er alt gammelt nyt.
+        if self._seen_notices is not None:
+            known = set(self._seen_notices)
+            fresh = datetime(now.year, now.month, now.day) - timedelta(days=7)
+            self._new_notices += [
+                item
+                for item in data.notices
+                if item.notice.id not in known
+                and (item.notice.sent is None or item.notice.sent >= fresh)
+            ]
+        merged = list(dict.fromkeys([*found, *(self._seen_notices or [])]))[:1000]
+        if merged != self._seen_notices:
+            self._seen_notices = merged
+            self._save()
+
     async def _update_homework(self, data: SchoolData, now: datetime) -> None:
         cutoff = now.date() - timedelta(days=HOMEWORK_PAST_DAYS)
         for child in self.children:
@@ -242,10 +289,10 @@ class SkoleintraCoordinator(DataUpdateCoordinator[SchoolData]):
             data.plans[child.id] = [await self.client.week_plan(link) for link in links]
 
     @callback
-    def fire_new_messages(self) -> None:
-        """Fortæl automationer om nye beskeder.
+    def fire_events(self) -> None:
+        """Fortæl automationer om nye beskeder og opslag.
 
-        Hændelsen indeholder kun id og børn, fordi hændelser gemmes i historikken.
+        Hændelserne indeholder kun id og børn, fordi hændelser gemmes i historikken.
         """
         if not self.ready:
             return
@@ -254,4 +301,10 @@ class SkoleintraCoordinator(DataUpdateCoordinator[SchoolData]):
             self.hass.bus.async_fire(
                 EVENT_NEW_MESSAGE,
                 {"besked_id": item.message.id, "boern": list(item.children)},
+            )
+        notices, self._new_notices = self._new_notices, []
+        for item in sorted(notices, key=lambda n: n.notice.sent or datetime.max):
+            self.hass.bus.async_fire(
+                EVENT_NEW_NOTICE,
+                {"opslag_id": item.notice.id, "boern": list(item.children)},
             )

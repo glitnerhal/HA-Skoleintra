@@ -1,8 +1,8 @@
-"""Sensorer for beskeder, ugeplaner og status."""
+"""Sensorer for beskeder, opslag, ugeplaner og status."""
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
@@ -14,7 +14,11 @@ from homeassistant.util import dt as dt_util
 from .const import RECENT_DAYS
 from .coordinator import SkoleintraCoordinator, SkoleintraEntry
 from .entity import SkoleintraEntity
-from .models import Child, InboxMessage, WeekPlan
+from .models import BoardNotice, Child, InboxMessage, WeekPlan
+
+
+def _iso(value: date | None) -> str | None:
+    return value.isoformat() if value else None
 
 
 async def async_setup_entry(
@@ -27,9 +31,11 @@ async def async_setup_entry(
     async_add_entities(
         [
             MessagesSensor(coordinator),
+            NoticesSensor(coordinator),
             HomeworkSensor(coordinator),
             StatusSensor(coordinator),
             *(MessagesSensor(coordinator, child) for child in coordinator.children),
+            *(NoticesSensor(coordinator, child) for child in coordinator.children),
             *(PlanSensor(coordinator, child) for child in coordinator.children),
         ]
     )
@@ -88,6 +94,62 @@ class MessagesSensor(SkoleintraEntity, SensorEntity):
                     "vedhaeftninger": list(item.message.attachments),
                 }
                 for item in self._messages
+            ]
+        }
+
+
+class NoticesSensor(SkoleintraEntity, SensorEntity):
+    """Antal opslag den seneste uge, med fuld tekst som attribut.
+
+    Findes både samlet og for hvert barn.
+    """
+
+    _attr_name = "Opslag"
+    _attr_icon = "mdi:bulletin-board"
+    _unrecorded_attributes = frozenset({"opslag"})
+
+    def __init__(
+        self, coordinator: SkoleintraCoordinator, child: Child | None = None
+    ) -> None:
+        """Opret sensoren."""
+        super().__init__(coordinator, "sensor", "opslag", child)
+        self._child = child
+
+    @property
+    def _notices(self) -> list[BoardNotice]:
+        return [
+            item
+            for item in self.coordinator.data.notices
+            if self._child is None or self._child.name in item.children
+        ]
+
+    @property
+    def native_value(self) -> int:
+        """Antal opslag den seneste uge."""
+        limit = dt_util.now().replace(tzinfo=None) - timedelta(days=RECENT_DAYS)
+        return sum(
+            item.notice.sent is None or item.notice.sent >= limit
+            for item in self._notices
+        )
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Alle opslag, der stadig hænger på tavlen, nyeste først."""
+        return {
+            "opslag": [
+                {
+                    "id": item.notice.id,
+                    "titel": item.notice.title,
+                    "tekst": item.notice.text,
+                    "afsender": item.notice.author,
+                    "modtagere": item.notice.recipients,
+                    "dato": _iso(item.notice.sent),
+                    "opdateret": _iso(item.notice.updated),
+                    "udloeber": _iso(item.notice.expires),
+                    "boern": list(item.children),
+                    "vedhaeftninger": list(item.notice.attachments),
+                }
+                for item in self._notices
             ]
         }
 

@@ -32,6 +32,23 @@ def test_dates():
     assert p.parse_sent("1. januar 2027", t) == datetime(2027, 1, 1)
     assert p.parse_sent("vrøvl", t) is None
 
+def test_notices():
+    from tests.conftest import MANGE, pin
+    t = date(2026, 12, 17)
+    a, b, c, d = p.parse_notices(
+        pin("1", "<p>Kære forældre.</p><p>Nyt &amp; vigtigt</p>", "Kontoret", MANGE, "8. dec. 2026 09:30\n   opdateret 8. dec. 2026 09:33", files=("A b.pdf", "C.docx"))
+        + pin("2", "<p>Hej</p>", to='<span>3.B</span> <span class="sk-news-item-and"> og </span> <span>4.A</span>', sent="I dag 07:07")
+        + pin("3", "<p> </p>", files=("Brev.docx",)) + pin("4", "<h2>" + "x" * 200 + "</h2>") + pin("5", ""), t)
+    assert (a.id, a.title, a.text, a.author, a.recipients) == ("1", "Nyt & vigtigt", "Kære forældre.\n\nNyt & vigtigt", "Kontoret", "1.B, 3.B, 4.A, 4.B")
+    assert (a.sent, a.updated, a.expires) == (datetime(2026, 12, 8, 9, 30), datetime(2026, 12, 8, 9, 33), date(2027, 1, 5))
+    assert a.attachments == ("A b.pdf", "C.docx")
+    assert (b.title, b.recipients, b.sent, b.updated) == ("Hej", "3.B og 4.A", datetime(2026, 12, 17, 7, 7), None)
+    assert c.title == "Brev.docx" and len(d.title) == 80
+    assert p.parse_notices('<div data-clientlogic-settings-news="{}"></div>', t) == []
+    for bad in ("<html></html>", '<div class="sk-news-item">x</div>'):
+        with pytest.raises(p.PageFormatError):
+            p.parse_notices(bad, t)
+
 def test_bad_pages():
     with pytest.raises(p.PageFormatError):
         p.parse_conversations("<html></html>")

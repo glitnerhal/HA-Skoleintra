@@ -11,6 +11,17 @@ SAML = f'<form action="{BASE}/sso/assertionconsumerservice" method="post"><input
 HOME = '<a href="/parent/1/Sofie/Index">Sofie 3.B</a><a href="/parent/2/Emil/Index">Emil 1.B</a><a href="/parent/1/Sofie/settings">x</a>'
 
 
+def pin(id, text, author="Lærer Test", to="<span>3.B</span>", sent="16. dec. 2026 13:54", expires="5. jan. 2027", files=()):
+    links = "".join(f'<a href="/Faelles/Opslag/{id}/{f}">{f}{"," if i < len(files) - 1 else ""}</a>' for i, f in enumerate(files))
+    files_html = f'<div class="sk-attachments-list"><i></i>{links}</div>' if files else ""
+    return (f'<div><div class="sk-news-item" data-feed-item-type="skoleintra-pin" data-feed-item-id="{id}"><div class="sk-news-item-body"><div class="sk-news-item-header">'
+        f'<div class="sk-news-item-author"><span>{author}</span> <span class="sk-news-item-for"> til </span> {to}</div><div class="sk-news-item-timestamp">{sent}</div></div>'
+        f'<div class="sk-news-item-content"><div class="sk-user-input">{text}</div><div class="sk-news-item-footer">{files_html}<div class="sk-news-item-timestamp">Udløbsdato: {expires}</div></div></div></div></div></div>')
+
+
+MANGE = '<span>1.B, 3.B</span> <span class="sk-news-item-and"> og </span> <span style="display: none" class="sk-news-show-more-container">, 4.A, 4.B</span> <a class="sk-news-show-more-link" href="javascript:void(0);"> 2 andre </a>'
+
+
 def attr(name, value):
     return f'<div data-clientlogic-settings-{name}="{html.escape(json.dumps(value), quote=True)}"></div>'
 
@@ -28,6 +39,11 @@ class FakeSite:
         self.threads = {
             "t1": [{"Id": 11, "Subject": "Nyt om temadagen i 3.B", "BaseText": "<p>Kære forældre</p><p>Vi holder <b>idrætsdag</b> fredag.<br>Husk madpakke.</p>", "SentReceivedDateText": "Torsdag, 17. dec. 2026 09:15", "SenderName": "Lærer Test"}],
         }
+        self.pins = {
+            "p1": pin("501", "<p>Kære forældre</p><p>Skolen holder <b>åbent hus</b>.</p>", "Kontoret Test", MANGE, "8. dec. 2026 09:30 opdateret 8. dec. 2026 09:33", files=("Plan.pdf", "Brev.docx")),
+            "p2": pin("502", "<p>Hej alle!</p><p>Så er ugebrevet ude!</p>", files=("Ugebrev.pdf",)),
+        }
+        self.board = {"1": ["p1", "p2"], "2": ["p1"]}
         self.inbox = {"1": ["t1"], "2": ["t1"]}
         self.homework = '<ul class="sk-list"><li><div class="sk-white-box"><b>Fredag, 18. dec. 2026:</b><div class="sk-user-input"><p><strong>Dansk:</strong> Læs side 14</p><p>Matematik: side 20-24</p></div></div></li><li><div class="sk-white-box"><b>Mandag, 7. dec. 2026:</b><div class="sk-user-input"><p>Gammel</p></div></div></li></ul>'
 
@@ -57,6 +73,8 @@ class FakeSite:
         if path.endswith("/messages/conversations"):
             kid = path.split("/")[2]
             return attr("messageconversationswitharchivefunctionality", {"Conversations": [{"ThreadId": t, "LatestMessageId": self.threads[t][-1]["Id"], "IsUnread": True} for t in self.inbox[kid]]}), url
+        if path.endswith("/news/pins"):
+            return '<div data-clientlogic-settings-news="{}"></div>' + "".join(self.pins[p] for p in self.board[path.split("/")[2]]), url
         if path.endswith("/diary"):
             return '<a href="/parent/1/Sofieitem/weeklyplansandhomework/diary/notes/99">x</a>', url
         if "/diary/notes/99" in path:

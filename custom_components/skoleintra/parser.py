@@ -17,7 +17,15 @@ from urllib.parse import unquote, urljoin
 from bs4 import BeautifulSoup, NavigableString, Tag
 
 from .const import MAX_TEXT
-from .models import Child, Conversation, Homework, Message, PlanLink, WeekPlan
+from .models import (
+    Child,
+    Conversation,
+    Homework,
+    Message,
+    Notice,
+    PlanLink,
+    WeekPlan,
+)
 
 MONTHS = {
     name: number
@@ -47,6 +55,7 @@ SUBJECTS = {
 }  # fmt: skip
 BLOCK_TAGS = ("p", "div", "li", "tr", "table", "ul", "ol", "h1", "h2", "h3", "h4", "h5")
 
+_GREETING = re.compile(r"(kære|hej|hey|hallo|halløj|goddag|godmorgen)\b", re.I)
 _CHILD_PATH = re.compile(r"/parent/(\d+)/([^/?#]+)(?:/|$)", re.I)
 _PLAN_PATH = re.compile(
     r"/weeklyplansandhomework/item/(class|sfo)/(\d{1,2})-(\d{4})", re.I
@@ -194,6 +203,75 @@ def parse_message(payload: dict[str, Any], today: date) -> Message | None:
         own=payload.get("IsOutbox") is True,
         attachments=_attachments(payload.get("AttachmentsLinks")),
     )
+
+
+def _notice_title(text: str) -> str:
+    """Første linje, der ikke bare er en hilsen."""
+    lines = [line for line in text.splitlines() if line]
+    title = next(
+        (line for line in lines if not (_GREETING.match(line) and len(line) < 50)),
+        lines[0] if lines else "",
+    )
+    return title if len(title) <= 80 else title[:79].rstrip() + "…"
+
+
+def _notice_people(header: Tag | None) -> tuple[str, str]:
+    """Afsender og modtagere, også dem bag 'og 22 andre'."""
+    if header is None:
+        return "", ""
+    spans = header.find_all("span", recursive=False)
+    author = spans[0].get_text(" ", strip=True) if spans else ""
+    hidden = any("sk-news-show-more-container" in (s.get("class") or []) for s in spans)
+    parts = []
+    for span in spans[1:]:
+        classes = span.get("class") or []
+        if "sk-news-item-for" in classes or (hidden and "sk-news-item-and" in classes):
+            continue
+        parts.append(span.get_text())
+    recipients = re.sub(r"\s+", " ", "".join(parts))
+    return author, re.sub(r"\s+,", ",", recipients).strip(" ,")
+
+
+def parse_notices(html: str, today: date) -> list[Notice]:
+    """Læs opslagstavlen."""
+    soup = BeautifulSoup(html, "html.parser")
+    items = soup.select(".sk-news-item")
+    if not items and soup.find(attrs={"data-clientlogic-settings-news": True}) is None:
+        raise PageFormatError("Opslagstavlen har et ukendt format")
+    notices = []
+    for item in items:
+        body = item.select_one(".sk-user-input")
+        text = to_text(body.decode_contents())[:MAX_TEXT] if body else ""
+        files = tuple(
+            name
+            for link in item.select(".sk-attachments-list a")
+            if (name := link.get_text(" ", strip=True).rstrip(" ,"))
+        )
+        if not text and not files:
+            continue
+        stamp = item.select_one(".sk-news-item-header .sk-news-item-timestamp")
+        sent_label, _, updated_label = (
+            stamp.get_text(" ", strip=True) if stamp else ""
+        ).partition("opdateret")
+        expires = item.select_one(".sk-news-item-footer .sk-news-item-timestamp")
+        author, recipients = _notice_people(item.select_one(".sk-news-item-author"))
+        notices.append(
+            Notice(
+                id=str(item.get("data-feed-item-id") or "")
+                or _digest(sent_label, author, text),
+                title=_notice_title(text) or files[0],
+                text=text,
+                author=author,
+                recipients=recipients,
+                sent=parse_sent(sent_label, today),
+                updated=parse_sent(updated_label, today),
+                expires=_parse_date(expires.get_text(" ")) if expires else None,
+                attachments=files,
+            )
+        )
+    if items and not notices:
+        raise PageFormatError("Opslagene har et ukendt format")
+    return notices
 
 
 def _attachments(value: Any) -> tuple[str, ...]:

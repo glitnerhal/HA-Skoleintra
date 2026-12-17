@@ -21,6 +21,12 @@ async def async_get_config_entry_diagnostics(
         "beskeder_uden_afsender": sum(not m.message.sender for m in data.messages),
         "egne_beskeder": sum(m.message.own for m in data.messages),
         "med_vedhaeftning": sum(bool(m.message.attachments) for m in data.messages),
+        "antal_opslag": len(data.notices),
+        "opslag_uden_dato": sum(n.notice.sent is None for n in data.notices),
+        "opslag_uden_afsender": sum(not n.notice.author for n in data.notices),
+        "opslag_med_vedhaeftning": sum(
+            bool(n.notice.attachments) for n in data.notices
+        ),
         "antal_lektier": [len(items) for items in data.homework.values()],
         "antal_ugeplaner": [len(plans) for plans in data.plans.values()],
         "fejl": data.errors,

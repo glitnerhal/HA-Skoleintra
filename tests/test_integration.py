@@ -67,9 +67,9 @@ async def test_devices_per_child(hass, site, entry, caplog):
     assert moved.id == old_entity.id and moved.device_id == devices["Sofie"].id
     ids = {n: sorted(e.entity_id for e in er.async_entries_for_device(ereg, d.id)) for n, d in devices.items()}
     assert ids == {
-        "Skoleintra": ["sensor.skoleintra_beskeder", "sensor.skoleintra_lektier", "sensor.skoleintra_sidst_hentet"],
-        "Sofie": ["sensor.skoleintra_beskeder_sofie", "sensor.skoleintra_ugeplan_sofie", "todo.skoleintra_lektier_sofie"],
-        "Emil": ["sensor.skoleintra_beskeder_emil", "sensor.skoleintra_ugeplan_emil", "todo.skoleintra_lektier_emil"]}
+        "Skoleintra": ["sensor.skoleintra_beskeder", "sensor.skoleintra_lektier", "sensor.skoleintra_opslag", "sensor.skoleintra_sidst_hentet"],
+        "Sofie": ["sensor.skoleintra_beskeder_sofie", "sensor.skoleintra_opslag_sofie", "sensor.skoleintra_ugeplan_sofie", "todo.skoleintra_lektier_sofie"],
+        "Emil": ["sensor.skoleintra_beskeder_emil", "sensor.skoleintra_opslag_emil", "sensor.skoleintra_ugeplan_emil", "todo.skoleintra_lektier_emil"]}
     assert hass.states.get("todo.skoleintra_lektier_sofie").name == "Sofie Lektier"
     emner = lambda e: [b["emne"] for b in hass.states.get(e).attributes["beskeder"]]
     assert emner("sensor.skoleintra_beskeder_sofie") == ["Nyt om temadagen i 3.B"]
@@ -214,7 +214,7 @@ async def test_config_flow(hass, site):
 async def test_diagnostics_private(hass, site, entry):
     await setup(hass, entry)
     d = str(await async_get_config_entry_diagnostics(hass, entry))
-    for secret in ("Sofie", "rigtig", "idrætsdag", "Lærer", "temadagen"):
+    for secret in ("Sofie", "rigtig", "idrætsdag", "Lærer", "temadagen", "åbent hus", "Plan.pdf", "Kontoret"):
         assert secret not in d
     assert "BaseText" in d
 
@@ -233,3 +233,45 @@ def test_schedule():
     assert (late + next_interval(late)).strftime("%d %H") == "18 06"
     night = datetime(2026, 12, 18, 2, 0, tzinfo=z)
     assert (night + next_interval(night)).strftime("%d %H") == "18 06"
+
+
+async def test_notice_board(hass, site, entry, hass_storage, freezer):
+    from tests.conftest import pin
+    events = []
+    hass.bus.async_listen("skoleintra_nyt_opslag", lambda e: events.append(dict(e.data)))
+    await setup(hass, entry); await wait(hass, freezer)
+    assert events == []
+    s = hass.states.get("sensor.skoleintra_opslag")
+    assert s.state == "1" and "opslag" in s.state_info["unrecorded_attributes"]
+    assert [(o["id"], o["titel"], o["boern"], o["vedhaeftninger"]) for o in s.attributes["opslag"]] == [
+        ("502", "Så er ugebrevet ude!", ["Sofie"], ["Ugebrev.pdf"]),
+        ("501", "Skolen holder åbent hus.", ["Emil", "Sofie"], ["Plan.pdf", "Brev.docx"])]
+    assert s.attributes["opslag"][1]["udloeber"] == "2027-01-05" and s.attributes["opslag"][1]["opdateret"] == "2026-12-08T09:33:00"
+    assert [o["id"] for o in hass.states.get("sensor.skoleintra_opslag_emil").attributes["opslag"]] == ["501"]
+    # Samme nye opslag hos begge børn giver kun én hændelse
+    site.pins["p3"] = pin("503", "<p>Hemmelig tekst</p>", sent="17. dec. 2026 18:00")
+    for kid in site.board.values():
+        kid.insert(0, "p3")
+    await entry.runtime_data.async_refresh(); await hass.async_block_till_done()
+    assert events == [{"opslag_id": "503", "boern": ["Emil", "Sofie"]}]
+    await hass.config_entries.async_reload(entry.entry_id); await hass.async_block_till_done(); await wait(hass, freezer)
+    assert len(events) == 1
+    assert "Hemmelig" not in str(hass_storage["skoleintra." + entry.entry_id])
+
+
+async def test_upgrade_does_not_announce_old_notices(hass, site, entry, hass_storage, freezer):
+    """Fra 1.0 findes kun de sete beskeder på disken."""
+    hass_storage["skoleintra." + entry.entry_id] = {"version": 1, "minor_version": 1, "key": "skoleintra." + entry.entry_id, "data": {"seen": ["11"], "done": {"abc": "2026-12-16"}}}
+    events = []
+    for name in ("skoleintra_nyt_opslag", "skoleintra_ny_besked"):
+        hass.bus.async_listen(name, lambda e: events.append(e.event_type))
+    await setup(hass, entry); await wait(hass, freezer)
+    assert events == [] and entry.runtime_data.is_done("abc")
+
+
+async def test_board_failure_keeps_the_rest(hass, site, entry):
+    await setup(hass, entry)
+    site.broken = {"/news/pins"}
+    await entry.runtime_data.async_refresh(); await hass.async_block_till_done()
+    assert hass.states.get("sensor.skoleintra_opslag").state == "1" and hass.states.get("sensor.skoleintra_beskeder").state == "1"
+    assert list(hass.states.get("sensor.skoleintra_sidst_hentet").attributes["fejl"]) == ["Opslag"]
