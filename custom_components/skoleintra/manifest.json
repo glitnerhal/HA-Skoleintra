@@ -1,0 +1,16 @@
+{
+  "domain": "skoleintra",
+  "name": "Skoleintra",
+  "codeowners": [
+    "@glitnerhal"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/glitnerhal/HA-Skoleintra",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/glitnerhal/HA-Skoleintra/issues",
+  "requirements": [
+    "beautifulsoup4>=4.12.3"
+  ],
+  "version": "1.0.4"
+}

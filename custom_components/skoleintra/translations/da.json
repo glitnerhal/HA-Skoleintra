@@ -1,0 +1,33 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Log ind på ForældreIntra",
+        "description": "Brug et ForældreIntra-login med brugernavn og adgangskode. MitID og UNI-Login virker ikke.",
+        "data": {"host": "Skole", "username": "Brugernavn", "password": "Adgangskode"},
+        "data_description": {"host": "Første del af skolens adresse, fx minskole for minskole.m.skoleintra.dk"}
+      },
+      "reauth_confirm": {
+        "title": "Log ind igen",
+        "description": "ForældreIntra afviste adgangskoden.",
+        "data": {"password": "Adgangskode"}
+      }
+    },
+    "error": {
+      "invalid_host": "Det ligner ikke en ForældreIntra-adresse",
+      "invalid_auth": "Forkert brugernavn eller adgangskode",
+      "cannot_connect": "ForældreIntra kunne ikke kontaktes eller så anderledes ud end ventet",
+      "confirm_contacts": "ForældreIntra beder jer bekræfte jeres kontaktoplysninger. Gør det i en browser, og prøv igen."
+    },
+    "abort": {
+      "already_configured": "Kontoen er allerede sat op",
+      "reauth_successful": "Adgangskoden er opdateret"
+    }
+  },
+  "issues": {
+    "confirm_contacts": {
+      "title": "Bekræft jeres oplysninger i ForældreIntra",
+      "description": "ForældreIntra beder jer bekræfte jeres kontaktoplysninger. Log ind i en browser, og tjek dem. Indtil da kan Home Assistant ikke hente nyt fra skolen."
+    }
+  }
+}

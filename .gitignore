@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.venv*/
+*.zip
+.DS_Store
+# Må aldrig lægges op
+secrets.yaml
+.storage/
+config_entry-*.json

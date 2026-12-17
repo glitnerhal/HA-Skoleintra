@@ -1,0 +1,33 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Sign in to ForældreIntra",
+        "description": "Use a ForældreIntra login with a username and password. MitID and UNI-Login do not work.",
+        "data": {"host": "School", "username": "Username", "password": "Password"},
+        "data_description": {"host": "First part of the school's address, e.g. myschool for myschool.m.skoleintra.dk"}
+      },
+      "reauth_confirm": {
+        "title": "Sign in again",
+        "description": "ForældreIntra rejected the password.",
+        "data": {"password": "Password"}
+      }
+    },
+    "error": {
+      "invalid_host": "This does not look like a ForældreIntra address",
+      "invalid_auth": "Wrong username or password",
+      "cannot_connect": "ForældreIntra could not be reached or looked different than expected",
+      "confirm_contacts": "ForældreIntra asks you to confirm your contact details. Do so in a browser and try again."
+    },
+    "abort": {
+      "already_configured": "The account is already set up",
+      "reauth_successful": "The password was updated"
+    }
+  },
+  "issues": {
+    "confirm_contacts": {
+      "title": "Confirm your details in ForældreIntra",
+      "description": "ForældreIntra asks you to confirm your contact details. Sign in with a browser and check them. Until then Home Assistant cannot fetch school news."
+    }
+  }
+}
