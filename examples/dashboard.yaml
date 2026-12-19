@@ -1,0 +1,106 @@
+# Eksempel-dashboard til Skoleintra – kun integrationens egne entiteter.
+#
+# Brug: Indstillinger → Dashboards → Tilføj dashboard → "Ny tom fra bunden",
+# åbn det, vælg ⋮ → Rediger dashboard → ⋮ → Rå konfigurationseditor, og indsæt filen.
+#
+# "Sofie" og "Emil" er eksempler: søg-og-erstat "sofie"/"Sofie" og "emil"/"Emil"
+# med dine børns navne, som de står i entitets-id'erne (fx sensor.skoleintra_beskeder_anna).
+# Har du kun ét barn, så slet den ene sektion.
+
+title: Skole
+views:
+- title: Skole
+  path: oversigt
+  icon: mdi:school-outline
+  type: sections
+  max_columns: 2
+  badges:
+  - type: entity
+    entity: sensor.skoleintra_sidst_hentet
+    name: Sidst hentet
+    show_name: true
+  sections:
+  - type: grid
+    cards:
+    - type: heading
+      heading: Sofie
+      heading_style: title
+      icon: mdi:school-outline
+    - type: todo-list
+      entity: todo.skoleintra_lektier_sofie
+      title: Lektier
+      hide_completed: true
+      grid_options:
+        columns: full
+    - type: heading
+      heading: Beskeder
+      heading_style: subtitle
+    - type: markdown
+      grid_options:
+        columns: full
+      content: '{% set liste = (state_attr(''sensor.skoleintra_beskeder_sofie'', ''beskeder'') or [])[:5] %}{% for b in liste %}<details><summary><b>{{ b.emne | e }}</b><br><small>{{ b.afsender | e }}{{ '' · '' ~ (as_timestamp(b.dato) | timestamp_custom(''%d.%m. %H:%M'')) if b.dato else '''' }}</small></summary>
+
+
+        {{ b.tekst | e | replace(''\n'', ''<br>'') }}</details>{% else %}Ingen beskeder{% endfor %}'
+    - type: heading
+      heading: Opslag
+      heading_style: subtitle
+    - type: markdown
+      grid_options:
+        columns: full
+      content: '{% set liste = (state_attr(''sensor.skoleintra_opslag_sofie'', ''opslag'') or [])[:5] %}{% for o in liste %}<details><summary><b>{{ (o.titel or ''Opslag'') | e }}</b><br><small>{{ o.afsender | e }}{{ '' · '' ~ (as_timestamp(o.dato) | timestamp_custom(''%d.%m.'')) if o.dato else '''' }}</small></summary>
+
+
+        {{ o.tekst | e | replace(''\n'', ''<br>'') }}</details>{% else %}Ingen opslag{% endfor %}'
+    - type: heading
+      heading: Ugeplan
+      heading_style: subtitle
+    - type: markdown
+      grid_options:
+        columns: full
+      content: '{% set planer = state_attr(''sensor.skoleintra_ugeplan_sofie'', ''planer'') or [] %}{% for p in planer %}<details><summary><b>{{ p.type }}: {{ p.titel | e }}</b>{{ '' · uge '' ~ p.uge if p.uge else '''' }}</summary>
+
+
+        {{ (p.generelt or '''') | e | replace(''\n'', ''<br>'') }}{% for d in p.dage or [] %}<br><br><b>{{ d.dag | e }}</b> {{ d.dato | e }}<br>{{ d.tekst | e | replace(''\n'', ''<br>'') }}{% endfor %}{% if p.url %}<br><a href="{{ p.url }}">Åbn i ForældreIntra</a>{% endif %}</details>{% else %}Ingen ugeplan{% endfor %}'
+  - type: grid
+    cards:
+    - type: heading
+      heading: Emil
+      heading_style: title
+      icon: mdi:school-outline
+    - type: todo-list
+      entity: todo.skoleintra_lektier_emil
+      title: Lektier
+      hide_completed: true
+      grid_options:
+        columns: full
+    - type: heading
+      heading: Beskeder
+      heading_style: subtitle
+    - type: markdown
+      grid_options:
+        columns: full
+      content: '{% set liste = (state_attr(''sensor.skoleintra_beskeder_emil'', ''beskeder'') or [])[:5] %}{% for b in liste %}<details><summary><b>{{ b.emne | e }}</b><br><small>{{ b.afsender | e }}{{ '' · '' ~ (as_timestamp(b.dato) | timestamp_custom(''%d.%m. %H:%M'')) if b.dato else '''' }}</small></summary>
+
+
+        {{ b.tekst | e | replace(''\n'', ''<br>'') }}</details>{% else %}Ingen beskeder{% endfor %}'
+    - type: heading
+      heading: Opslag
+      heading_style: subtitle
+    - type: markdown
+      grid_options:
+        columns: full
+      content: '{% set liste = (state_attr(''sensor.skoleintra_opslag_emil'', ''opslag'') or [])[:5] %}{% for o in liste %}<details><summary><b>{{ (o.titel or ''Opslag'') | e }}</b><br><small>{{ o.afsender | e }}{{ '' · '' ~ (as_timestamp(o.dato) | timestamp_custom(''%d.%m.'')) if o.dato else '''' }}</small></summary>
+
+
+        {{ o.tekst | e | replace(''\n'', ''<br>'') }}</details>{% else %}Ingen opslag{% endfor %}'
+    - type: heading
+      heading: Ugeplan
+      heading_style: subtitle
+    - type: markdown
+      grid_options:
+        columns: full
+      content: '{% set planer = state_attr(''sensor.skoleintra_ugeplan_emil'', ''planer'') or [] %}{% for p in planer %}<details><summary><b>{{ p.type }}: {{ p.titel | e }}</b>{{ '' · uge '' ~ p.uge if p.uge else '''' }}</summary>
+
+
+        {{ (p.generelt or '''') | e | replace(''\n'', ''<br>'') }}{% for d in p.dage or [] %}<br><br><b>{{ d.dag | e }}</b> {{ d.dato | e }}<br>{{ d.tekst | e | replace(''\n'', ''<br>'') }}{% endfor %}{% if p.url %}<br><a href="{{ p.url }}">Åbn i ForældreIntra</a>{% endif %}</details>{% else %}Ingen ugeplan{% endfor %}'

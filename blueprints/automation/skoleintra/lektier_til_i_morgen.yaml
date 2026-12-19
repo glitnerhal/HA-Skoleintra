@@ -1,0 +1,102 @@
+blueprint:
+  name: Skoleintra – lektier til i morgen
+  description: >-
+    Sender på et fast tidspunkt de lektier, der skal være lavet til i morgen, som push.
+    Afkrydsede lektier udelades, og er der ingen, sendes der ikke noget. Kræver
+    integrationen Skoleintra.
+  domain: automation
+  author: glitnerhal
+  homeassistant:
+    min_version: "2026.6.0"
+  source_url: https://github.com/glitnerhal/ha-skoleintra/blob/main/blueprints/automation/skoleintra/lektier_til_i_morgen.yaml
+  input:
+    telefoner:
+      name: Telefoner
+      selector:
+        device:
+          multiple: true
+          filter:
+            - integration: mobile_app
+    lister:
+      name: Lektielister
+      description: Børnenes lektielister fra Skoleintra.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - integration: skoleintra
+              domain: todo
+    tidspunkt:
+      name: Tidspunkt
+      default: "16:05:00"
+      selector:
+        time:
+    dage:
+      name: Dage
+      description: Dagene før skoledage.
+      default: [sun, mon, tue, wed, thu]
+      selector:
+        select:
+          multiple: true
+          options:
+            - {label: Mandag, value: mon}
+            - {label: Tirsdag, value: tue}
+            - {label: Onsdag, value: wed}
+            - {label: Torsdag, value: thu}
+            - {label: Fredag, value: fri}
+            - {label: Lørdag, value: sat}
+            - {label: Søndag, value: sun}
+    link:
+      name: Åbn ved tryk
+      description: Valgfri side i Home Assistant, der åbnes, når man trykker på beskeden.
+      default: ""
+      selector:
+        text:
+
+mode: single
+
+variables:
+  telefoner: !input telefoner
+  lister: !input lister
+  link: !input link
+
+triggers:
+  - trigger: time
+    at: !input tidspunkt
+
+conditions:
+  - condition: time
+    weekday: !input dage
+
+actions:
+  - action: todo.get_items
+    target:
+      entity_id: !input lister
+    data:
+      status: needs_action
+    response_variable: svar
+  - variables:
+      linjer: >-
+        {% set dag = (now() + timedelta(days=1)).strftime('%Y-%m-%d') %}
+        {% set ns = namespace(l=[]) %}
+        {% for e in (lister if lister is list else [lister]) %}
+          {% set barn = device_attr(device_id(e), 'name') or state_attr(e, 'friendly_name') %}
+          {% for i in svar.get(e, {}).get('items', []) %}
+            {% if i.due is defined and (i.due | string)[:10] == dag %}
+              {% set tekst = (i.summary.split(':')[0] ~ ': ' ~ i.description) if i.description is defined and i.description else i.summary %}
+              {% set ns.l = ns.l + [barn ~ ' – ' ~ tekst] %}
+            {% endif %}
+          {% endfor %}
+        {% endfor %}
+        {{ ns.l }}
+  - condition: template
+    value_template: "{{ linjer | count > 0 }}"
+  - repeat:
+      for_each: "{{ telefoner if telefoner is list else [telefoner] }}"
+      sequence:
+        - action: "notify.mobile_app_{{ device_attr(repeat.item, 'name') | slugify }}"
+          continue_on_error: true
+          data:
+            title: Lektier til i morgen
+            message: "{{ linjer | join('\n') }}"
+            data: "{{ {'group': 'skoleintra', 'url': link, 'clickAction': link} if link else {'group': 'skoleintra'} }}"

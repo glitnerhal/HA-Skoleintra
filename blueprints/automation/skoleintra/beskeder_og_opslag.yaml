@@ -1,0 +1,145 @@
+blueprint:
+  name: Skoleintra – nye beskeder og opslag som push
+  description: >-
+    Sender nye beskeder og opslag fra ForældreIntra som push til en eller flere telefoner
+    med Home Assistant-appen, med emne, afsender og tekst. Om aftenen og natten kan de
+    komme uden lyd. Kræver integrationen Skoleintra.
+  domain: automation
+  author: glitnerhal
+  homeassistant:
+    min_version: "2026.6.0"
+  source_url: https://github.com/glitnerhal/ha-skoleintra/blob/main/blueprints/automation/skoleintra/beskeder_og_opslag.yaml
+  input:
+    telefoner:
+      name: Telefoner
+      description: Telefonerne, der skal have besked (Home Assistant-appen).
+      selector:
+        device:
+          multiple: true
+          filter:
+            - integration: mobile_app
+    beskeder_sensor:
+      name: Beskeder
+      description: Sensoren med alle beskeder (den uden et barns navn).
+      default: sensor.skoleintra_beskeder
+      selector:
+        entity:
+          filter:
+            - integration: skoleintra
+              domain: sensor
+    opslag_sensor:
+      name: Opslag
+      description: Sensoren med alle opslag (den uden et barns navn).
+      default: sensor.skoleintra_opslag
+      selector:
+        entity:
+          filter:
+            - integration: skoleintra
+              domain: sensor
+    send_beskeder:
+      name: Send beskeder
+      default: true
+      selector:
+        boolean:
+    send_opslag:
+      name: Send opslag
+      default: true
+      selector:
+        boolean:
+    stille_fra:
+      name: Uden lyd fra
+      description: Fra dette tidspunkt kommer beskeder uden lyd (iPhone). Sæt fra og til ens for altid at have lyd.
+      default: "21:00:00"
+      selector:
+        time:
+    stille_til:
+      name: Uden lyd til
+      default: "06:30:00"
+      selector:
+        time:
+    link:
+      name: Åbn ved tryk
+      description: Valgfri side i Home Assistant, der åbnes, når man trykker på beskeden, fx /skole/oversigt.
+      default: ""
+      selector:
+        text:
+    max_tegn:
+      name: Højst antal tegn
+      default: 800
+      selector:
+        number:
+          min: 100
+          max: 3000
+          step: 50
+          mode: box
+
+mode: queued
+max: 25
+
+variables:
+  telefoner: !input telefoner
+  beskeder_sensor: !input beskeder_sensor
+  opslag_sensor: !input opslag_sensor
+  stille_fra: !input stille_fra
+  stille_til: !input stille_til
+  link: !input link
+  max_tegn: !input max_tegn
+  send_beskeder: !input send_beskeder
+  send_opslag: !input send_opslag
+
+triggers:
+  - trigger: event
+    event_type: skoleintra_ny_besked
+    id: besked
+  - trigger: event
+    event_type: skoleintra_nyt_opslag
+    id: opslag
+
+conditions:
+  - condition: or
+    conditions:
+      - condition: and
+        conditions:
+          - condition: trigger
+            id: besked
+          - condition: template
+            value_template: "{{ send_beskeder }}"
+      - condition: and
+        conditions:
+          - condition: trigger
+            id: opslag
+          - condition: template
+            value_template: "{{ send_opslag }}"
+
+actions:
+  - variables:
+      # Hændelsen indeholder kun et id, så teksten ikke havner i historikken.
+      punkt: >-
+        {% if trigger.id == 'besked' %}
+          {{ (state_attr(beskeder_sensor, 'beskeder') or []) | selectattr('id', 'eq', trigger.event.data.besked_id) | first | default({}) }}
+        {% else %}
+          {{ (state_attr(opslag_sensor, 'opslag') or []) | selectattr('id', 'eq', trigger.event.data.opslag_id) | first | default({}) }}
+        {% endif %}
+  - condition: template
+    value_template: "{{ punkt is mapping and punkt.tekst is defined }}"
+  - variables:
+      boern: "{{ (punkt.boern or trigger.event.data.boern or []) | join(' og ') }}"
+      emne: "{{ punkt.emne if trigger.id == 'besked' else (punkt.titel or 'Nyt opslag') }}"
+      titel: "{{ (boern ~ ': ' if boern else '') ~ emne }}"
+      tekst: "{{ ((punkt.afsender ~ '\n') if punkt.afsender else '') ~ (punkt.tekst | default('') | truncate(max_tegn | int, false, ' …')) }}"
+      nu: "{{ now().strftime('%H:%M:%S') }}"
+      stille: >-
+        {{ stille_fra != stille_til and ((stille_fra <= nu < stille_til) if stille_fra < stille_til
+           else (nu >= stille_fra or nu < stille_til)) }}
+      data: >-
+        {{ dict({'push': {'interruption-level': 'passive' if stille else 'active'}, 'group': 'skoleintra'},
+                **({'url': link, 'clickAction': link} if link else {})) }}
+  - repeat:
+      for_each: "{{ telefoner if telefoner is list else [telefoner] }}"
+      sequence:
+        - action: "notify.mobile_app_{{ device_attr(repeat.item, 'name') | slugify }}"
+          continue_on_error: true
+          data:
+            title: "{{ titel }}"
+            message: "{{ tekst }}"
+            data: "{{ data }}"

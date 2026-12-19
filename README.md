@@ -11,7 +11,8 @@ Viser beskeder, opslag, lektier og ugeplaner fra ForældreIntra i Home Assistant
 
 ## Installation
 
-**Markedspladsen (HACS):** Tilføj dette repository som brugerdefineret repository af typen *Integration*, hent Skoleintra, og genstart Home Assistant. Det kræver, at repositoryet er offentligt.
+**Markedspladsen (HACS):** [![Åbn i HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=glitnerhal&repository=ha-skoleintra&category=integration)
+eller tilføj `https://github.com/glitnerhal/ha-skoleintra` som brugerdefineret repository af typen *Integration*. Hent Skoleintra, og genstart Home Assistant.
 
 **Manuelt:** Kopiér mappen `custom_components/skoleintra` til `config/custom_components/`, og genstart Home Assistant.
 
@@ -36,23 +37,29 @@ Der hentes nyt hver halve time mellem kl. 6 og 22.
 
 ## Push ved nye beskeder og opslag
 
-Hændelsen `skoleintra_ny_besked` sendes ved hver ny besked. Den indeholder kun `besked_id` og `boern`, så teksten slås op på sensoren:
+[![Importér blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fglitnerhal%2Fha-skoleintra%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fskoleintra%2Fbeskeder_og_opslag.yaml)
+
+Blueprintet **Skoleintra – nye beskeder og opslag som push** sender nye beskeder og opslag til en eller flere telefoner med Home Assistant-appen, med barnets navn, emne, afsender og tekst. Om aftenen og natten kan de komme uden lyd, og du kan vælge en side i Home Assistant, der åbnes, når man trykker på beskeden.
+
+## Lektier til i morgen
+
+[![Importér blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fglitnerhal%2Fha-skoleintra%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fskoleintra%2Flektier_til_i_morgen.yaml)
+
+Blueprintet **Skoleintra – lektier til i morgen** sender på et fast tidspunkt de lektier, der skal være lavet til næste dag. Afkrydsede lektier kommer ikke med, og er der ingen, sendes der ikke noget.
+
+## Eksempel-dashboard
+
+[`examples/dashboard.yaml`](examples/dashboard.yaml) er et dashboard med én sektion pr. barn: lektier, de seneste beskeder og opslag og ugeplanen. Indsæt det i et nyt dashboard via den rå konfigurationseditor, og søg-og-erstat `sofie`/`Sofie` og `emil`/`Emil` med dine børns navne. Alle, der kan se dashboardet, kan læse beskederne.
+
+## Selv at bygge automationer
+
+Hændelsen `skoleintra_ny_besked` sendes ved hver ny besked med `besked_id` og `boern`. Teksten står ikke i hændelsen, så den ikke havner i historikken. Slå den op på sensoren:
 
 ```yaml
-alias: Ny besked fra skolen
-mode: queued
-triggers:
-  - trigger: event
-    event_type: skoleintra_ny_besked
-actions:
-  - variables:
-      besked: >
-        {{ (state_attr('sensor.skoleintra_beskeder', 'beskeder') or [])
-           | selectattr('id', 'eq', trigger.event.data.besked_id) | first | default({}) }}
-  - action: notify.mobile_app_din_telefon
-    data:
-      title: "{{ besked.emne | default('Ny besked fra skolen') }}"
-      message: "{{ (besked.tekst | default('Åbn Home Assistant for at læse den.'))[:800] }}"
+- variables:
+    besked: >
+      {{ (state_attr('sensor.skoleintra_beskeder', 'beskeder') or [])
+         | selectattr('id', 'eq', trigger.event.data.besked_id) | first | default({}) }}
 ```
 
 Nye opslag sender `skoleintra_nyt_opslag` med `opslag_id` og `boern`. Teksten findes på `sensor.skoleintra_opslag` i attributten `opslag` med felterne `titel` og `tekst`. Gælder et opslag flere børn, kommer der kun én hændelse. Der kommer ingen ny hændelse, når et opslag rettes.
